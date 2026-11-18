@@ -1,79 +1,204 @@
+"""Build the public site into docs/.
+
+Privacy and terms pages are rendered verbatim from the app's legal archive
+(policy/<revision>.json, copied from the app repository's docs/legal/). The
+digest is verified so the site always shows exactly the text users accept in
+the app.
+"""
+import hashlib
+import json
+import re
 from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
-ROOT = Path(__file__).parent / 'docs'
+HERE = Path(__file__).parent
+ROOT = HERE / 'docs'
 ORIGIN = 'https://saidozaydin.github.io'
 BASE_PATH = '/ehliyet2027-site'
 EMAIL = 'ehliyet2027destek@gmail.com'
-DATE = '30 Ekim 2026'
-NAV = [('/', 'Ana sayfa'), ('/gizlilik/', 'Gizlilik'), ('/hesap-silme/', 'Hesap silme')]
+APP = 'Yeni Nesil Ehliyet 2027'
+NAV = [('/', 'Uygulama'), ('/gizlilik/', 'Gizlilik'), ('/hesap-silme/', 'Hesap silme'), ('/kosullar/', 'Koşullar')]
+MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz',
+          'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
 
 
-def page(path, title, description, content):
-    navigation = ''.join(f'<a href="{url}"' + (' aria-current="page"' if url == path else '') + f'>{label}</a>' for url, label in NAV)
+def load_policy():
+    files = sorted((HERE / 'policy').glob('*.json'))
+    if not files:
+        raise SystemExit('policy/<revision>.json is missing')
+    bundle = json.loads(files[-1].read_text(encoding='utf-8'))
+    payload = {key: bundle[key] for key in ('revision', 'terms', 'privacy', 'declarations')}
+    digest = hashlib.sha256(json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
+    if digest != bundle['digest']:
+        raise SystemExit(f'{files[-1].name}: digest mismatch; copy the archive unchanged from the app')
+    return bundle
+
+
+POLICY = load_policy()
+REVISION = POLICY['revision']
+year, month, day = (int(part) for part in REVISION.split('.')[0].split('-'))
+DATE = f'{day} {MONTHS[month - 1]} {year}'
+
+
+def slug(text):
+    table = str.maketrans('çğıöşüÇĞİÖŞÜ', 'cgiosuCGIOSU')
+    return re.sub(r'[^a-z0-9]+', '-', text.translate(table).lower()).strip('-')
+
+
+def linkify(text):
+    """Escape a legal paragraph and turn bare URLs and the support address into links."""
+    out = escape(text)
+    out = re.sub(r'https://\S+?(?=\s|$)',
+                 lambda m: f'<a href="{m[0]}">{m[0].replace("https://", "")}</a>', out)
+    return out.replace(EMAIL, f'<a href="mailto:{EMAIL}">{EMAIL}</a>')
+
+
+def signal(size='', label=True):
+    """Traffic light used as the brand mark. Lights are animated only on the home hero."""
+    aria = 'role="img" aria-label="Yeni Nesil Ehliyet 2027 trafik ışığı logosu"' if label else 'aria-hidden="true"'
+    return (f'<svg class="signal {size}" viewBox="0 0 64 150" {aria}>'
+            '<rect class="housing" x="4" y="4" width="56" height="142" rx="28"/>'
+            '<circle class="lamp red" cx="32" cy="35" r="16"/>'
+            '<circle class="lamp amber" cx="32" cy="75" r="16"/>'
+            '<circle class="lamp green" cx="32" cy="115" r="16"/></svg>')
+
+
+def page(path, title, description, content, body_class=''):
+    navigation = ''.join(
+        f'<a href="{url}"' + (' aria-current="page"' if url == path else '') + f'>{label}</a>'
+        for url, label in NAV)
     return f'''<!doctype html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{escape(title)} — Ehliyet 2027 · SaOz</title>
-<meta name="description" content="{escape(description, quote=True)}"><meta name="theme-color" content="#147d59">
-<link rel="canonical" href="{ORIGIN}{BASE_PATH}{path}"><link rel="stylesheet" href="/assets/site.css">
-<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
-</head><body><a class="skip" href="#icerik">İçeriğe geç</a>
-<header><a class="brand" href="/" aria-label="Ehliyet 2027 ana sayfa"><span class="mark" aria-hidden="true">↗</span><span>Ehliyet <strong>2027</strong></span></a>
+<title>{escape(title)} · {APP}</title>
+<meta name="description" content="{escape(description, quote=True)}">
+<meta name="theme-color" content="#f8f8f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
+<meta name="policy-revision" content="{REVISION}"><meta name="policy-digest" content="{POLICY['digest']}">
+<link rel="canonical" href="{ORIGIN}{BASE_PATH}{path}">
+<link rel="preload" href="/assets/BricolageGrotesque.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="/assets/site.css"><link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+</head><body class="{body_class}"><a class="skip" href="#icerik">İçeriğe geç</a>
+<header class="top"><a class="brand" href="/">{signal('mini', label=False)}<span>Yeni Nesil<br><strong>Ehliyet 2027</strong></span></a>
 <nav aria-label="Ana menü">{navigation}</nav></header>
 <main id="icerik">{content}</main>
-<footer><div><a class="brand" href="/">Ehliyet 2027</a><p>Yayıncı: <strong>SaOz</strong><br>Ehliyet Sınav Soruları 2027</p></div>
-<div><span class="eyebrow">İletişim</span><a href="mailto:{EMAIL}">{EMAIL}</a></div>
-<div class="footer-links"><a href="/gizlilik/">Gizlilik politikası</a><a href="/hesap-silme/">Hesap ve veri silme</a><a href="/kosullar/">Kullanım koşulları</a></div>
-<p class="footnote">© 2026 SaOz. Bağımsız bir çalışma uygulamasıdır; MEB veya başka bir resmî kurumun uygulaması değildir.</p></footer>
+<footer class="foot"><div class="foot-inner">
+<p class="foot-brand">{signal('mini', label=False)}<span>{APP}<br><span class="muted">Yayıncı: SaOz</span></span></p>
+<p><span class="muted">Destek ve veri talepleri</span><br><a href="mailto:{EMAIL}">{EMAIL}</a></p>
+<p class="foot-links"><a href="/gizlilik/">Gizlilik ve KVKK</a><a href="/hesap-silme/">Hesap ve veri silme</a><a href="/kosullar/">Kullanım koşulları</a></p>
+<p class="foot-note muted">Bağımsız bir çalışma uygulamasıdır; MEB veya başka bir resmî kurumun uygulaması değildir. © {year} SaOz</p>
+</div></footer>
+<script src="/assets/site.js" defer></script>
 </body></html>'''
 
 
-home = '''<section class="hero"><div><p class="eyebrow">SaOz · Android çalışma uygulaması</p>
-<h1>Ehliyet sınavına<br><em>kendi hızında</em><br>hazırlan.</h1>
-<p class="lead">Sorularla çalış, yanlışlarına dön, trafik işaretlerini öğren. Ehliyet Sınav Soruları 2027, hazırlık sürecini günlük bir alışkanlığa dönüştürmene yardımcı olur.</p>
-<div class="status"><span></span>Google Play yayını hazırlanıyor</div></div>
-<aside class="study-sheet" aria-label="Uygulamanın çalışma alanları"><span class="eyebrow">Bir sonraki adımın</span><h2>Bugün ne öğrenelim?</h2>
-<div class="study-row"><span class="number">01</span><div><h3>Soru ve denemeler</h3><p>Bilgini ölç, açıklamayla öğren.</p></div><span aria-hidden="true">↗</span></div>
-<div class="study-row"><span class="number">02</span><div><h3>Trafik işaretleri</h3><p>İşaretleri görerek karşılaştır.</p></div><span aria-hidden="true">↗</span></div>
-<div class="study-row"><span class="number">03</span><div><h3>Kısa tekrarlar</h3><p>Bilgi kartlarıyla pekiştir.</p></div><span aria-hidden="true">↗</span></div>
-<div class="sheet-note"><span aria-hidden="true">✓</span>Misafir olarak da çalışabilirsin.</div></aside></section>
-<section class="features" aria-labelledby="calisma"><p class="eyebrow">Hazırlık, adım adım</p><h2 id="calisma">Sadece çözmekle kalma.<br>Nedenini de öğren.</h2>
-<div class="feature-grid"><article><span class="feature-symbol" aria-hidden="true">↗</span><h3>Açıklamalı sorular</h3><p>İlk yardım, trafik, araç tekniği ve trafik adabı konularında çalış. Denemelerde zamanını yönet.</p></article>
-<article><span class="feature-symbol" aria-hidden="true">↻</span><h3>Sana ait tekrarlar</h3><p>Yanlışlarını ve favorilerini yeniden ziyaret et. İşaretler, kavşaklar ve bilgi kartlarıyla öğrendiklerini pekiştir.</p></article>
-<article><span class="feature-symbol" aria-hidden="true">✓</span><h3>İlerlemen yanında</h3><p>Cihazında misafir olarak çalış. İstersen Google hesabınla giriş yaparak hesabındaki ilerlemeyi cihazların arasında eşitle.</p></article></div></section>
-<section class="privacy-callout"><div><p class="eyebrow">Verilerin üzerinde kontrol</p><h2>Nasıl çalıştığını bil.</h2><p>Hangi bilgilerin kullanıldığını, hesabını nasıl silebileceğini ve bize nasıl ulaşacağını açıkça paylaşıyoruz.</p></div>
-<div class="resource-links"><a href="/gizlilik/">Gizlilik politikasını oku <span aria-hidden="true">↗</span></a><a href="/hesap-silme/">Hesap ve veri silme <span aria-hidden="true">↗</span></a><a href="mailto:ehliyet2027destek@gmail.com">Destek ekibine yaz <span aria-hidden="true">↗</span></a></div></section>'''
+home = f'''<section class="hero">
+<div class="hero-copy">
+<h1>Yeşil ışığı yak.</h1>
+<p class="lead">Ehliyet sınavına açıklamalı sorular, gerçek süreli denemeler, trafik işaretleri ve bilgi kartlarıyla hazırlan. Yanlışların kaybolmaz; nereden devam edeceğini uygulama hatırlar.</p>
+<p class="status"><span class="dot" aria-hidden="true"></span>Google Play'de kapalı test aşamasında</p>
+</div>
+<div class="hero-pole" aria-hidden="true">{signal('hero', label=False)}</div>
+</section>
+<section class="lanes" aria-labelledby="neler">
+<h2 id="neler">Çalışırken yanında olanlar</h2>
+<div class="lane"><span class="lane-light red" aria-hidden="true"></span><div><h3>Dur, oku, anla</h3><p>Her sorunun ardından açıklaması gelir. Trafik, ilk yardım, araç tekniği ve trafik adabında neden doğru olduğunu öğrenirsin.</p></div></div>
+<div class="lane"><span class="lane-light amber" aria-hidden="true"></span><div><h3>Hazırlan, tekrar et</h3><p>Yanlışlarına ve favorilerine dön. İşaretleri ve kavşak senaryolarını kısa tekrarlarla pekiştir.</p></div></div>
+<div class="lane"><span class="lane-light green" aria-hidden="true"></span><div><h3>Sınav gününe geç</h3><p>Gerçek sınav kurallarıyla süreli deneme çöz. Hesabınla giriş yaparsan ilerlemen cihazlarının arasında eşitlenir; istersen misafir olarak da çalışabilirsin.</p></div></div>
+</section>
+<section class="trust" aria-labelledby="veriler">
+<div><h2 id="veriler">Verilerin sende.</h2>
+<p>Hangi bilgilerin neden kullanıldığını uygulamadaki metnin aynısıyla burada yayımlıyoruz. Hesabını uygulamadan ya da uygulamaya girmeden silebilirsin.</p></div>
+<ul class="trust-links">
+<li><a href="/gizlilik/"><strong>Gizlilik ve KVKK aydınlatması</strong><span>Hangi veri, hangi amaçla, ne kadar süre</span></a></li>
+<li><a href="/hesap-silme/"><strong>Hesap ve veri silme</strong><span>Uygulamadan veya e-postayla</span></a></li>
+<li><a href="/kosullar/"><strong>Kullanım koşulları</strong><span>Premium, iade ve şikâyet yolları</span></a></li>
+</ul></section>'''
 
-privacy = f'''<article class="document"><p class="eyebrow">SaOz · Ehliyet Sınav Soruları 2027</p><h1>Gizlilik politikası</h1><p class="date">Son güncelleme: {DATE}</p>
-<p class="intro">Bu politika, SaOz tarafından sunulan Ehliyet 2027 uygulamasında ve bu tanıtım sitesinde bilgilerin nasıl kullanıldığını açıklar. Destek ve veri talepleri için <a href="mailto:{EMAIL}">{EMAIL}</a> adresine ulaşabilirsiniz.</p>
-<h2>1. Misafir kullanımı ve cihazdaki bilgiler</h2><p>Uygulamayı hesap oluşturmadan kullanabilirsiniz. Cevaplar, favoriler, yanlışlar, deneme sonuçları, çalışma ve öğrenme ilerlemesi ile görünüm tercihleri cihazda saklanır. Ana ekran widget'ı kullanılırsa günlük çalışma özeti cihazdaki widget ile paylaşılır.</p>
-<h2>2. Google ile giriş ve hesap bilgileri</h2><p>Google ile giriş seçildiğinde Google hesabınıza ait ad, e-posta adresi, profil fotoğrafı bağlantısı, sağlayıcı kimliği ve oturum için gereken kimlik doğrulama bilgileri işlenir. İlk girişte uygulama hesabınız oluşturulur. Kimlik doğrulama ve uygulama oturumu Supabase Auth aracılığıyla sağlanır. Google şifreniz uygulamaya verilmez. Uygulama Google Drive, Gmail veya kişilerinize erişim istemez.</p>
-<h2>3. Bulut eşitlemesi</h2><p>Giriş yaptığınızda hesabınıza ait çalışma ilerlemesi Supabase üzerinde saklanır ve aynı hesapla giriş yaptığınız cihazlar arasında eşitlenir. Bu ilerleme cevaplar, sınav sonuçları, favoriler, yanlışlar, öğrenme kayıtları ve çalışma tercihlerini içerebilir. Çevrimdışı değişiklikler bağlantı yeniden kurulduğunda gönderilir. Misafir ilerlemesi yalnızca aktarımı seçtiğinizde hesabınıza eklenir.</p>
-<h2>4. Amaçlar ve hizmet sağlayıcılar</h2><p>Bilgiler; giriş yapmak, ilerlemeyi saklamak ve eşitlemek, içerik güncellemelerini iletmek, teknik sorunları incelemek ve destek taleplerini yanıtlamak için kullanılır. Mevcut uygulama sürümü reklam gösterimi veya reklam amaçlı profilleme yapmaz.</p><p>Google kimlik sağlayıcısıdır; Supabase kimlik doğrulama, veritabanı ve içerik hizmetleri sunar. Ağ bağlantıları hizmet sağlayıcılarına IP adresi, istek zamanı ve teknik bağlantı bilgileri iletebilir. İçerik güncelleme isteğine cevap geçmişi veya sınav sonuçları eklenmez. Hizmet sağlayıcıların altyapıları farklı ülkelerde bulunabilir. Destek adresine yazarsanız e-posta adresiniz ve mesaj içeriğiniz de talebiniz kapsamında işlenir.</p><p>Bu tanıtım sitesi GitHub Pages üzerinde barındırılır. GitHub, site ziyaretçilerinin IP adreslerini güvenlik amacıyla kaydeder. Sayfalara tarafımızdan reklam veya ziyaretçi analizi kodu eklenmemiştir. Sağlayıcıların kendi veri uygulamaları için <a href="https://policies.google.com/privacy">Google</a>, <a href="https://supabase.com/privacy">Supabase</a> ve <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a> gizlilik açıklamalarını inceleyebilirsiniz.</p>
-<h2>5. Saklama, sıfırlama ve silme</h2><p>Misafir bilgileri siz sıfırlayana veya cihazdaki uygulama verilerini temizleyene kadar cihazda kalır. Hesap ve bulut ilerlemesi, hesabınız etkin olduğu sürece saklanır. Uygulama içindeki hesap silme işlemi başarıyla tamamlandığında uygulama hesabınız ve buna bağlı etkin bulut ilerlemeniz silinir; o cihazdaki hesap kaydı temizlenir.</p><p>Çıkış yapmak veya uygulamayı kaldırmak bulut hesabını silmez. İlerlemeyi sıfırlamak da hesabı kapatmaz. Misafir kaydı ayrı tutulur. Diğer cihazlardaki çevrimdışı kopyaları kaldırmak için o cihazlarda uygulama verilerinin de temizlenmesi gerekebilir. Hizmet sağlayıcıların teknik kayıt ve yedeklerine ilişkin işlemler kendi hizmet politikalarına tabidir; etkin hesap silme işlemi bu kayıtlardaki tüm kopyaların aynı anda fiziksel olarak silindiği anlamına gelmez.</p><p><a href="/hesap-silme/">Hesap ve veri silme sayfasından</a> uygulama içi adımları görebilir veya e-posta ile silme talebi gönderebilirsiniz. Destek yazışmaları talep kapandıktan sonra en fazla 30 gün tutulur. Altyapı kayıtları ve yedeklerin süreleri için aşağıdaki açıklamayı inceleyebilirsiniz.</p>
-<h2 id="veri-silme">Hesap silme ve destek süreci</h2><p><a href="/hesap-silme/">Hesap Silme Talebi sayfası</a> üzerinden uygulamayı yüklemeden e-posta talebi başlatabilirsiniz. Talebi 7 gün içinde değerlendirmeyi, kayıtlı e-posta adresine gönderilen ayrı onayla sahiplik doğrulandıktan sonra en geç 30 gün içinde tamamlamayı hedefliyoruz. Google hesabı silinmez. Etkin Auth hesabı, oturumlar, ilerleme, sınav sonuçları, istatistikler ve hesap API kota kayıtları birlikte silinir. Yeniden Google girişi eski hesabın verilerini geri getirmez.</p><p>Bu sürümde ödeme, abonelik veya kullanıcı dosyası yüklemesi yoktur; uygulama verileri için özel bir yasal saklama zorunluluğu tespit edilmemiştir. Destek yazışmaları talep sonuçlandıktan sonra en fazla 30 gün tutulur ve destek sorumlusu tarafından temizlenir. Sağlayıcı günlüklerinin ve mevcut operatör yedeklerinin kesin saklama süreleri henüz doğrulanmamıştır. Etkin hesap silme bu kopyaların aynı anda fiziksel olarak silindiği anlamına gelmez. Bu sürelerin doğrulanması yayın öncesi açık bir iştir.</p><h2>6. Güvenlik ve kontrol</h2><p>Uygulamanın production hizmet bağlantıları HTTPS kullanır. Google oturumu, cihaz kaydı ve hesabınıza ait ilerleme uygulamanın işlevleri için kullanılır. İnternet üzerinden veya cihazlarda veri saklamanın tamamen risksiz olduğu garanti edilemez. Destek talebinde Google şifrenizi, tek kullanımlık kodları veya oturum belirteçlerini göndermeyin.</p>
-<h2>7. İletişim ve güncellemeler</h2><p>Bilgilerinize erişim, düzeltme, silme veya uygulamanın veri işleyişiyle ilgili talepler için yayıncı SaOz'a <a href="mailto:{EMAIL}">{EMAIL}</a> adresinden ulaşabilirsiniz. Talebin ilgili hesap sahibinden geldiğini doğrulamak için gerekli bilgiler istenebilir. Uygulamanın veri işleyişi değişirse bu sayfa ve güncelleme tarihi yenilenir.</p></article>'''
 
-subject = quote('Ehliyet 2027 hesabımı ve verilerimi silme talebi')
-body = quote('Merhaba SaOz,\nEhliyet 2027 uygulama hesabımın ve hesabımla ilişkili bulut verilerimin silinmesini istiyorum.\nUygulamaya giriş yaptığım e-posta adresi: \n')
-deletion = '<article class="document"><p class="eyebrow">SaOz · Ehliyet Sınav Soruları 2027</p>\n<h1>Ehliyet Sınav Soruları 2027 – Hesap Silme Talebi</h1><p class="date">Son güncelleme: 30 Ekim 2026</p>\n<p class="intro">Ehliyet Sınav Soruları 2027 uygulamasında Google hesabınızla oluşturduğunuz uygulama hesabınızı ve hesabınızla ilişkili kişisel verilerinizi silmek için aşağıdaki yöntemleri kullanabilirsiniz.</p>\n<h2>Yöntem 1 – Uygulama üzerinden</h2><ol class="steps"><li>Uygulamayı açın.</li><li>Profil sekmesindeki Ayarlar bölümüne gidin.</li><li>Hesabım → Hesabımı sil seçeneğini seçin.</li><li>Uyarıyı okuyun, kalıcı silme onayını işaretleyin ve Hesabımı Kalıcı Olarak Sil düğmesine basın.</li></ol>\n<p>İnternet bağlantısı gerekir. Gerektiğinde aynı Google hesabıyla yeniden giriş istenir. Başarıyla tamamlandığında uygulama hesabınız, ilişkili etkin bulut kayıtlarınız ve bu cihazdaki hesap verileri silinir; giriş ekranı açılır. Sunucu hatasında silmenin tamamlandığı söylenmez, yeniden deneyebilirsiniz.</p>\n<h2>Yöntem 2 – E-posta üzerinden</h2><p>Uygulamayı yüklemeden veya uygulamaya giriş yapmadan <a href="mailto:ehliyet2027destek@gmail.com">ehliyet2027destek@gmail.com</a> adresine <strong>Hesap Silme Talebi</strong> konusuyla yazabilirsiniz. Uygulamada kullandığınız e-posta adresini ve hesabınızla ilişkili kişisel verilerin de silinmesini istediğinizi belirtin. Mümkünse kayıtlı e-posta adresinizden gönderin.</p>\n<a class="button" href="mailto:ehliyet2027destek@gmail.com?subject=Hesap%20Silme%20Talebi&amp;body=Merhaba%20SaOz%2C%0AEhliyet%20S%C4%B1nav%20Sorular%C4%B1%202027%20uygulama%20hesab%C4%B1m%C4%B1n%20ve%20ili%C5%9Fkili%20ki%C5%9Fisel%20verilerimin%20kal%C4%B1c%C4%B1%20olarak%20silinmesini%20istiyorum.%0AUygulamaya%20giri%C5%9F%20yapt%C4%B1%C4%9F%C4%B1m%20e-posta%20adresi%3A%20%0A">Hesap silme talebi oluştur <span aria-hidden="true">↗</span></a>\n<p class="small">Bağlantı e-posta uygulamanızda taslak açar; göndermek için son onayı kendiniz vermelisiniz. E-posta uygulamanız yoksa destek adresini kopyalayıp web posta hizmetinizden yazabilirsiniz.</p>\n<h2>Talebiniz nasıl değerlendirilir?</h2><p>Destek sorumlusu SaOz, talebi inceler ve kayıtlı e-posta adresinize yalnızca bu talebe özel bir onay mesajı göndererek hesap sahipliğini doğrular. Uygulamayı yeniden yüklemeniz gerekmez. Yalnızca bir e-posta adresi veya kullanıcı kimliği bildirmek silme için yeterli değildir. Google şifrenizi, Google doğrulama kodlarını veya oturum belirteçlerini istemeyiz.</p>\n<p>Talebi <strong>7 gün içinde değerlendirmeyi ve hesap sahipliği doğrulandıktan sonra en geç 30 gün içinde tamamlamayı</strong> hedefliyoruz. Eksik doğrulama veya teknik bir engel varsa sizi bilgilendiririz. Silme doğrulandıktan sonra sonuç kayıtlı e-posta adresinize bildirilir.</p>\n<h2>Hangi veriler silinir?</h2><ul><li>Uygulama hesabı, Google bağlantısına ilişkin uygulama profil kaydı, ad, e-posta ve profil fotoğrafı bağlantısı.</li><li>Uygulama oturumları, yenileme belirteçleri ve kimlik doğrulama kayıtları.</li><li>Sınav sonuçları, cevap geçmişi, yanlışlar, favoriler, öğrenme ilerlemesi, istatistikler, rozetler ve hesapla eşitlenen tercihler.</li><li>Hesaba bağlı API kullanım ve kota kayıtları.</li></ul>\n<p><strong>Google hesabınız silinmez.</strong> Yalnızca bu uygulamadaki hesabınız kaldırılır. Yeniden Google girişi yapmanız yeni ve boş bir uygulama hesabı oluşturur; eski bulut ilerlemeniz geri gelmez.</p>\n<h2>Saklama ve cihazdaki kopyalar</h2><p>Mevcut sürümde abonelik, ödeme veya kullanıcı dosyası yükleme sistemi bulunmaz; uygulama verilerinin silinmesini engelleyen özel bir yasal saklama zorunluluğu tespit edilmemiştir. Destek yazışmaları talebin sonuçlanmasından sonra en fazla 30 gün saklanır ve destek sorumlusu tarafından temizlenir.</p>\n<p>Misafir ilerlemesi ayrı tutulur. Diğer cihazlardaki çevrimdışı kopyalar o cihazların uygulama verileri temizlenerek kaldırılabilir. Çıkış yapmak veya uygulamayı kaldırmak bulut hesabınızı silmez.</p>\n<p>Altyapı güvenlik günlükleri ve yedekler etkin kullanıcı hesabından ayrıdır. Sağlayıcı planına bağlı kesin saklama süreleri ve mevcut operatör yedeklerinin temizleme takvimi henüz doğrulanmamıştır; tüm yedeklerin anında silindiğini taahhüt etmiyoruz. Güncel durumu destek adresinden sorabilirsiniz. <a href="/gizlilik/">Gizlilik politikasında</a> ayrıntıları bulabilirsiniz.</p></article>'
+def document(kind, title, intro, sections):
+    toc = ''.join(f'<li><a href="#{slug(heading)}"><span class="pip" aria-hidden="true"></span>{escape(heading)}</a></li>'
+                  for heading, _ in sections)
+    body = '\n'.join(f'<section id="{slug(heading)}"><h2>{escape(heading)}</h2><p>{linkify(text)}</p></section>'
+                     for heading, text in sections)
+    return f'''<div class="doc-head"><h1>{title}</h1><p class="lead">{intro}</p>
+<p class="meta">Sürüm {REVISION}, {DATE}</p></div>
+<div class="doc">
+<nav class="rail" aria-label="{escape(kind)} bölümleri"><details open><summary>Bölümler</summary><ol>{toc}</ol></details></nav>
+<article class="prose">{body}</article></div>'''
 
-terms = f'''<article class="document"><p class="eyebrow">SaOz · Ehliyet Sınav Soruları 2027</p><h1>Kullanım koşulları</h1><p class="date">Son güncelleme: {DATE}</p>
-<p class="intro">Ehliyet 2027, SaOz tarafından sunulan bağımsız bir ehliyet sınavına hazırlık ve çalışma uygulamasıdır.</p>
-<h2>Çalışma amacı</h2><p>Sorular, açıklamalar, bilgi kartları, işaretler ve senaryolar öğrenmeye yardımcı olmak için sunulur. Uygulama MEB veya başka bir resmî kurumun uygulaması değildir ve resmî sınav hizmeti sunmaz. Kullanım, sınav başarısı veya sürücü belgesi kazanma garantisi vermez. Güncel resmî duyurular ve eğitmeninizin yönlendirmeleri esas alınmalıdır.</p>
-<h2>Hesap ve ilerleme</h2><p>Misafir kullanım mümkündür. Google ile giriş seçilirse ilk girişte uygulama hesabı oluşturulur. Hesap güvenliği için Google hesabınıza erişimi koruyun. İlerleme ve eşitlemenin nasıl çalıştığı <a href="/gizlilik/">gizlilik politikasında</a>, hesap silme adımları <a href="/hesap-silme/">hesap silme sayfasında</a> açıklanır.</p>
-<h2>Güvenli kullanım</h2><p>Uygulamayı araç kullanırken kullanmayın. Çizimler, senaryolar ve direksiyon hazırlık listeleri uygulamalı sürücü eğitimini veya gerçek yol koşullarına göre karar vermeyi ikame etmez.</p>
-<h2>İçerik ve teknik geri bildirim</h2><p>Bir içerik hatası veya teknik sorun fark ederseniz ilgili ekranı ve sorunu <a href="mailto:{EMAIL}">{EMAIL}</a> adresine bildirebilirsiniz. Şifre veya kimlik doğrulama kodu göndermeyin. Uygulama ve içerikler güncellenebilir; çevrimdışı kopyalar güncelleme alınana kadar eski bilgileri içerebilir.</p></article>'''
 
-pages = [('/', 'Ana sayfa', 'SaOz Ehliyet 2027: açıklamalı sorular, denemeler, trafik işaretleri ve bilgi kartlarıyla ehliyet sınavına hazırlan.', home),
-         ('/gizlilik/', 'Gizlilik politikası', 'Ehliyet 2027 ve SaOz: Google ile giriş, çalışma verileri, bulut eşitlemesi ve gizlilik bilgileri.', privacy),
-         ('/hesap-silme/', 'Hesap ve veri silme', 'Ehliyet 2027 uygulama hesabınızı ve ilişkili verilerinizi silmek için uygulama ve e-posta adımları.', deletion),
-         ('/kosullar/', 'Kullanım koşulları', 'SaOz Ehliyet 2027 uygulamasının çalışma amacı ve kullanım bilgileri.', terms)]
-for path, title, description, content in pages:
+privacy = document(
+    'Gizlilik', 'Gizlilik ve KVKK aydınlatması',
+    'Uygulamada giriş yaparken onayladığın gizlilik bilgilendirmesinin birebir aynısı.',
+    POLICY['privacy'])
+terms = document(
+    'Koşullar', 'Kullanım koşulları',
+    'Uygulamayı kullanırken geçerli olan koşullar; uygulamadaki metnin birebir aynısı.',
+    POLICY['terms'])
+
+mail = (f'mailto:{EMAIL}?subject=' + quote('Hesap Silme Talebi') + '&amp;body=' + quote(
+    'Merhaba,\n\nYeni Nesil Ehliyet 2027 uygulama hesabımın ve hesabımla ilişkili kişisel verilerimin '
+    'kalıcı olarak silinmesini istiyorum.\n\nUygulamaya Google ile giriş yaptığım e-posta adresi: \n'))
+
+deletion = f'''<div class="doc-head"><h1>Hesap ve veri silme</h1>
+<p class="lead">{APP} hesabını ve hesabına bağlı bulut verilerini iki yoldan silebilirsin. Google hesabın silinmez; yalnız bu uygulamadaki hesabın kapanır.</p></div>
+<div class="paths">
+<section class="path" aria-labelledby="uygulamadan"><h2 id="uygulamadan">Uygulamadan sil</h2>
+<p class="muted">En hızlı yol. İnternet bağlantısı gerekir.</p>
+<ol class="steps">
+<li><span>Uygulamayı aç ve <strong>Profil</strong> sekmesine geç.</span></li>
+<li><span><strong>Ayarlar</strong> bölümünde <strong>Hesabımı sil</strong>'e dokun.</span></li>
+<li><span>Uyarıyı oku, kalıcı silme onayını işaretle ve silmeyi onayla.</span></li>
+<li><span>Gerekirse aynı Google hesabıyla yeniden giriş yap. Silme bitince giriş ekranı açılır.</span></li>
+</ol>
+<p class="small">Sunucuya ulaşılamazsa silme tamamlandı denmez; daha sonra yeniden deneyebilirsin.</p></section>
+<section class="path dark" aria-labelledby="eposta"><h2 id="eposta">Uygulamaya erişemiyorsan</h2>
+<p>Uygulamayı yüklemeden <strong>Hesap Silme Talebi</strong> konusuyla destek adresine yaz. Talebi, uygulamaya giriş yaptığın Google e-posta adresinden gönder.</p>
+<a class="button" href="{mail}">E-posta taslağını aç</a>
+<p class="small">Taslak e-posta uygulamanda açılır, göndermeden önce kontrol edebilirsin. Adres: <a href="mailto:{EMAIL}">{EMAIL}</a></p>
+<p class="small">Hesap sahipliğini doğrulamak için kayıtlı adresine yalnız bu talebe özel bir onay e-postası göndeririz. Şifre, doğrulama kodu veya oturum bilgisi istemeyiz. İlk değerlendirme hedefimiz 7 gün; talebin en geç 30 gün içinde sonuçlanır.</p></section>
+</div>
+<section class="fate" aria-labelledby="ne-olur"><h2 id="ne-olur">Silince ne olur?</h2>
+<div class="fate-grid">
+<div class="fate-col"><h3><span class="lamp-dot green" aria-hidden="true"></span>Hemen silinir</h3><ul>
+<li>Uygulama hesabın, adın, e-posta adresin ve profil fotoğrafı bağlantın</li>
+<li>Oturumlar ve cihaz kayıtları</li>
+<li>Bulut ilerlemen: cevaplar, deneme sonuçları, yanlışlar, favoriler, istatistikler ve tercihler</li>
+<li>Etkin Premium hak kaydı ve hesaba bağlı kota sayaçları</li></ul></div>
+<div class="fate-col"><h3><span class="lamp-dot amber" aria-hidden="true"></span>Kısa süre tutulur</h3><ul>
+<li>Satın alma eşleştirme izi en fazla 30 gün; yalnız destekle kurtarma ve kötüye kullanımı önlemek için, sonra otomatik silinir</li>
+<li>Destek yazışmaları talep kapandıktan sonra en fazla 30 gün</li>
+<li>Altyapı günlükleri ve yedekler, sağlayıcının saklama süresi dolunca</li></ul></div>
+<div class="fate-col"><h3><span class="lamp-dot red" aria-hidden="true"></span>Silinmez</h3><ul>
+<li>Google hesabın</li>
+<li>Google Play sipariş ve ödeme kayıtların (Google tutar). Hesap silme Premium'u iptal etmez veya iade başlatmaz</li>
+<li>Cihazında misafir olarak tuttuğun ilerleme; uygulamadan ayrıca sıfırlayabilirsin</li></ul></div>
+</div>
+<p class="small">Aynı Google hesabıyla yeniden giriş yaparsan yeni ve boş bir hesap açılır; eski ilerlemen geri gelmez. Çıkış yapmak veya uygulamayı kaldırmak hesabını silmez. Ayrıntılar <a href="/gizlilik/#saklama-ve-silme">gizlilik metninde</a>.</p>
+</section>'''
+
+pages = [
+    ('/', 'Ehliyet sınavına hazırlan', 'Açıklamalı sorular, süreli denemeler, trafik işaretleri ve bilgi kartlarıyla ehliyet sınavına hazırlan.', home, 'home'),
+    ('/gizlilik/', 'Gizlilik ve KVKK aydınlatması', f'{APP} gizlilik ve KVKK aydınlatma metni, sürüm {REVISION}.', privacy, 'document-page'),
+    ('/hesap-silme/', 'Hesap ve veri silme', f'{APP} hesabını ve verilerini uygulamadan veya e-postayla silme adımları.', deletion, 'deletion-page'),
+    ('/kosullar/', 'Kullanım koşulları', f'{APP} kullanım koşulları, sürüm {REVISION}.', terms, 'document-page'),
+]
+for path, title, description, content, body_class in pages:
     target = ROOT / path.strip('/') / 'index.html'
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(page(path, title, description, content).replace('href="/', f'href="{BASE_PATH}/'), encoding='utf-8')
+    html = page(path, title, description, content, body_class)
+    target.write_text(html.replace('href="/', f'href="{BASE_PATH}/').replace('src="/', f'src="{BASE_PATH}/'), encoding='utf-8')
+# Keep the old Play Console link working.
+(ROOT / 'hesap-silme.html').write_text(
+    f'<!doctype html><meta charset="utf-8"><title>Hesap ve veri silme</title>'
+    f'<meta http-equiv="refresh" content="0; url={BASE_PATH}/hesap-silme/">'
+    f'<link rel="canonical" href="{ORIGIN}{BASE_PATH}/hesap-silme/">'
+    f'<a href="{BASE_PATH}/hesap-silme/">Hesap ve veri silme sayfası</a>', encoding='utf-8')
+(ROOT / 'policy.json').write_text(json.dumps(POLICY, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 (ROOT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {ORIGIN}{BASE_PATH}/sitemap.xml\n', encoding='utf-8')
-(ROOT / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(f'<url><loc>{ORIGIN}{BASE_PATH}{path}</loc></url>' for path, *_ in pages) + '</urlset>', encoding='utf-8')
-print('Built 4 public information pages.')
+(ROOT / 'sitemap.xml').write_text(
+    '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+    + ''.join(f'<url><loc>{ORIGIN}{BASE_PATH}{path}</loc></url>' for path, *_ in pages) + '</urlset>',
+    encoding='utf-8')
+print(f'Built {len(pages)} pages from policy {REVISION}.')

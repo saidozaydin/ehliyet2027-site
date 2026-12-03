@@ -166,7 +166,8 @@ deletion = f'''<div class="doc-head"><h1>Hesap ve veri silme</h1>
 <li>Oturumlar ve cihaz kayıtları</li>
 <li>Bulut ilerlemen: cevaplar, deneme sonuçları, yanlışlar, favoriler, istatistikler ve tercihler</li>
 <li>Etkin Premium hak kaydı ve hesaba bağlı kota sayaçları</li></ul></div>
-<div class="fate-col"><h3><span class="lamp-dot amber" aria-hidden="true"></span>Kısa süre tutulur</h3><ul>
+<div class="fate-col"><h3><span class="lamp-dot amber" aria-hidden="true"></span>Bir süre tutulur</h3><ul>
+<li>Satın almadan önce onayladığın ön bilgilendirmenin kanıtı (metin sürümü ve özeti, fiyat, onay zamanı) 3 yıl; Mesafeli Sözleşmeler Yönetmeliği gereği, sonra otomatik silinir</li>
 <li>Satın alma eşleştirme izi en fazla 30 gün; yalnız destekle kurtarma ve kötüye kullanımı önlemek için, sonra otomatik silinir</li>
 <li>Destek yazışmaları talep kapandıktan sonra en fazla 30 gün</li>
 <li>Altyapı günlükleri ve yedekler, sağlayıcının saklama süresi dolunca</li></ul></div>

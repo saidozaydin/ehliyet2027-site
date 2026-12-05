@@ -18,6 +18,8 @@ ORIGIN = 'https://saidozaydin.github.io'
 BASE_PATH = '/ehliyet2027-site'
 EMAIL = 'ehliyet2027destek@gmail.com'
 APP = 'Yeni Nesil Ehliyet 2027'
+PACKAGE = 'com.ehliyet2027.ehliyet_sinav_sorulari_2027'
+PLAY_URL = f'https://play.google.com/store/apps/details?id={PACKAGE}'
 NAV = [('/', 'Uygulama'), ('/gizlilik/', 'Gizlilik'), ('/hesap-silme/', 'Hesap silme'), ('/kosullar/', 'Koşullar')]
 MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz',
           'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
@@ -96,7 +98,10 @@ home = f'''<section class="hero">
 <div class="hero-copy">
 <h1>Yeşil ışığı yak.</h1>
 <p class="lead">Ehliyet sınavına açıklamalı sorular, gerçek süreli denemeler, trafik işaretleri ve bilgi kartlarıyla hazırlan. Yanlışların kaybolmaz; nereden devam edeceğini uygulama hatırlar.</p>
-<p class="status"><span class="dot" aria-hidden="true"></span>Google Play'de kapalı test aşamasında</p>
+<div class="get">
+<a class="store-button" href="{PLAY_URL}" rel="noopener">Google Play'den indir</a>
+<p class="status"><span class="dot" aria-hidden="true"></span>Google Play'de yayında</p>
+</div>
 </div>
 <div class="hero-pole" aria-hidden="true">{signal('hero', label=False)}</div>
 </section>
@@ -196,6 +201,36 @@ for path, title, description, content, body_class in pages:
     f'<meta http-equiv="refresh" content="0; url={BASE_PATH}/hesap-silme/">'
     f'<link rel="canonical" href="{ORIGIN}{BASE_PATH}/hesap-silme/">'
     f'<a href="{BASE_PATH}/hesap-silme/">Hesap ve veri silme sayfası</a>', encoding='utf-8')
+# Short share link (/indir/) for social media: sends visitors straight to the
+# Play listing. utm_* parameters on the link are forwarded as Play's install
+# referrer so Play Console can show which post brought the install.
+(ROOT / 'indir').mkdir(exist_ok=True)
+(ROOT / 'indir' / 'index.html').write_text(f'''<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{APP} · Google Play</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="{APP} uygulamasını Google Play'den indir.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{APP}">
+<meta property="og:description" content="Açıklamalı sorular, süreli denemeler, trafik işaretleri ve bilgi kartlarıyla ehliyet sınavına hazırlan.">
+<meta property="og:url" content="{ORIGIN}{BASE_PATH}/indir/">
+<link rel="canonical" href="{PLAY_URL}">
+<meta http-equiv="refresh" content="0; url={PLAY_URL}">
+<script>
+(() => {{
+  const params = new URLSearchParams(location.search);
+  const referrer = new URLSearchParams();
+  for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content']) {{
+    if (params.get(key)) referrer.set(key, params.get(key));
+  }}
+  let target = '{PLAY_URL}';
+  if ([...referrer].length) target += '&referrer=' + encodeURIComponent(referrer.toString());
+  location.replace(target);
+}})();
+</script>
+</head><body style="font-family:system-ui,sans-serif;padding:2rem">
+<p>Google Play'e yönlendiriliyorsun… Açılmazsa <a href="{PLAY_URL}">buraya dokun</a>.</p>
+</body></html>''', encoding='utf-8')
 (ROOT / 'policy.json').write_text(json.dumps(POLICY, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 (ROOT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {ORIGIN}{BASE_PATH}/sitemap.xml\n', encoding='utf-8')
 (ROOT / 'sitemap.xml').write_text(

@@ -95,6 +95,13 @@ main { max-width: 76rem; margin: 0 auto; padding: 0 1.5rem 5rem; }
 }
 .status { display: inline-flex; align-items: center; gap: .6rem; font-weight: 500; font-size: .95rem; }
 .status .dot { width: .7rem; height: .7rem; border-radius: 50%; background: var(--lamp-green); box-shadow: 0 0 0 4px color-mix(in srgb, var(--lamp-green) 25%, transparent); }
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; }
+.store-button {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 3.25rem;
+  padding: .8rem 1.6rem; border-radius: 999px; background: var(--ink); color: var(--paper);
+  font-weight: 700; font-size: 1.05rem; text-decoration: none;
+}
+.store-button:hover { background: var(--lamp-green); color: #0d3324; }
 .hero-pole {
   background: var(--panel); border-radius: 36px; display: grid; place-items: center;
   padding: clamp(2rem, 5vw, 3.5rem); min-height: 22rem; position: relative; overflow: hidden;
